@@ -262,39 +262,16 @@ class ModelScopeBackend:
         if token:
             self.api.login(token)
 
-    def list_files(self, repo_id: str, repo_type: str, revision: Optional[str]) -> List[FileItem]:
-        # ModelScope model repositories can be listed recursively in one call.
-        if repo_type == REPO_TYPE_MODEL:
-            files = self.api.get_model_files(
-                model_id=repo_id,
-                revision=revision or "master",
-                recursive=True,
-                use_cookies=bool(self.token),
-            )
-            return _to_file_items(files)
+    def list_files(self, repo_id: str, repo_type: str,
+                   revision: Optional[str]) -> List[FileItem]:
+        from modelscope_hub import HubApi as ModelScopeHubApi
 
-        # ModelScope dataset repository trees are paginated.
-        namespace, name = _split_namespace_name(repo_id)
-        page_number = 1
-        page_size = 1000
-        out: List[FileItem] = []
-        while True:
-            response = self.api.list_repo_tree(
-                dataset_name=name,
-                namespace=namespace,
-                revision=revision or "master",
-                root_path="/",
-                recursive=True,
-                page_number=page_number,
-                page_size=page_size,
-            )
-            data = response.get("Data") or {}
-            files = data.get("Files") or []
-            out.extend(_to_file_items(files))
-            if len(files) < page_size:
-                break
-            page_number += 1
-        return out
+        api = ModelScopeHubApi(token=self.token)
+        files = api.list_repo_files(repo_id, repo_type)
+        return [
+            FileItem(path=f.path, size=getattr(f, "size", None))
+            for f in files
+        ]
 
     def download_file(
         self,
